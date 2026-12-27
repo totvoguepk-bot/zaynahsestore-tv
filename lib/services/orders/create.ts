@@ -11,6 +11,7 @@ import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 import { verifyOrderSecurity } from '@/lib/security/abuseProtection';
 import { mapOrder, OrderRow, slimOrderItemsForStorage } from './types';
 import { StockValidationError, validateCartItemsStock, formatStockIssueMessage } from './stockCheck';
+import { isPosSyncEnabled, syncOrderStockToPos } from '@/lib/services/inventory/pos-sync';
 import { syncContactToLeadsAndCustomer } from '@/lib/services/leads/syncContactLead';
 import { getSettings } from '@/lib/services/settings';
 import { isFeatureEnabled } from '@/lib/features/premium';
@@ -419,9 +420,25 @@ export const createOrder = async (order: {
     }
 
     // ── Inventory deduction + guest session cookie in parallel ─────────────
+    // POS sync enabled: central POS stock is master; fail closed (remove order) on failure.
+    const posSyncEnabled = await isPosSyncEnabled();
+    if (posSyncEnabled) {
+      try {
+        await syncOrderStockToPos({ orderId: orderRow.id, action: 'deduct', items: order.items });
+      } catch (posErr) {
+        try {
+          await Promise.all([
+            supabaseAdmin.from('orders').delete().eq('id', orderRow.id),
+            supabaseAdmin.from('order_items').delete().eq('order_id', orderRow.id),
+            supabaseAdmin.from('order_addresses').delete().eq('order_id', orderRow.id),
+          ]);
+        } catch { /* best-effort cleanup; original error surfaced below */ }
+        throw new Error('Stock temporarily unavailable. Please try again.');
+      }
+    }
     // Deduction is idempotent via stock_deducted_at marker (RULE E1).
     const postOrderTasks: Promise<unknown>[] = [];
-    if (process.env.AUTO_DEDUCT_STOCK !== 'false') {
+    if (!posSyncEnabled && process.env.AUTO_DEDUCT_STOCK !== 'false') {
       postOrderTasks.push(
         (async () => {
           try {

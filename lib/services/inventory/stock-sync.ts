@@ -22,6 +22,33 @@
 
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { CartItem } from '@/lib/types';
+import { isPosSyncEnabled, syncOrderStockToPos } from './pos-sync';
+
+/** Deduct (or re-deduct) stock for an order — POS central when enabled, else local RPC. */
+export async function deductStockOnOrder(
+  order_id: string,
+  items: CartItem[],
+  operationSuffix?: string
+): Promise<number> {
+  if (!items || items.length === 0) return 0;
+  if (await isPosSyncEnabled()) {
+    return syncOrderStockToPos({ orderId: order_id, action: 'deduct', items, operationSuffix });
+  }
+  const items_payload = items.map((i) => ({
+    product_id: i.product?.id ?? null,
+    variant_id: i.selected_variant?.id ?? null,
+    quantity: -(i.quantity ?? 1),
+  }));
+  const { data, error } = await supabaseAdmin.rpc('restore_stock_on_cancel', {
+    p_order_id: order_id,
+    p_items: items_payload,
+  });
+  if (error) {
+    console.error('[inventory] deductStockOnOrder RPC failed:', error);
+    throw error;
+  }
+  return (data as number) ?? 0;
+}
 
 
 /**
@@ -37,6 +64,9 @@ export async function restoreStockOnCancel(
   items: CartItem[]
 ): Promise<number> {
   if (!items || items.length === 0) return 0;
+  if (await isPosSyncEnabled()) {
+    return syncOrderStockToPos({ orderId: order_id, action: 'restore', items });
+  }
 
   // Convert CartItem[] → JSONB array that the RPC understands
   const items_payload = items.map((i) => ({
@@ -73,6 +103,31 @@ export async function adjustStockOnOrderEdit(
   new_items: CartItem[]
 ): Promise<number> {
   if (!old_items && !new_items) return 0;
+  if (await isPosSyncEnabled()) {
+    // Net effect = restore old lines + deduct new lines, idempotent per edit fingerprint.
+    const fingerprint = JSON.stringify({
+      old: (old_items || []).map((i) => [i.product?.id ?? null, i.selected_variant?.id ?? null, i.quantity]),
+      next: (new_items || []).map((i) => [i.product?.id ?? null, i.selected_variant?.id ?? null, i.quantity]),
+    });
+    let count = 0;
+    if (old_items?.length) {
+      count += await syncOrderStockToPos({
+        orderId: order_id,
+        action: 'restore',
+        items: old_items,
+        operationSuffix: `edit-old:${fingerprint}`,
+      });
+    }
+    if (new_items?.length) {
+      count += await syncOrderStockToPos({
+        orderId: order_id,
+        action: 'deduct',
+        items: new_items,
+        operationSuffix: `edit-new:${fingerprint}`,
+      });
+    }
+    return count;
+  }
 
   const mapItems = (items: CartItem[]) =>
     (items || []).map((i) => ({
