@@ -52,6 +52,8 @@ export default function ProductForm({ categories, initialProduct, aiEnabled }: P
                 setSlug={p.setSlug}
                 sku={p.sku}
                 setSku={p.setSku}
+                barcode={p.barcode}
+                setBarcode={p.setBarcode}
                 categorySearchQuery={p.categorySearchQuery}
                 setCategorySearchQuery={p.setCategorySearchQuery}
                 flattenedCategories={p.flattenedCategories}
