@@ -9,7 +9,7 @@ import { applyFlashSaleDiscounts } from './flashSaleDiscounts';
 // description (verified), and search matches name/short_desc/tags/sku/category/variants.
 // The product detail page uses the FULL fetch (getProductBySlug) which keeps everything.
 const LIGHT_SELECT = `
-  id, name, slug, short_description, price, compare_price, sku, category_id,
+  id, name, slug, short_description, price, compare_price, sku, barcode, category_id,
   stock, has_variants, is_service, is_featured, is_active, enable_swatches,
   show_swatches_on_archive, custom_badge_id, badge_enabled, tags, rating,
   reviews_count, sort_order, variation_order, deleted_at, created_at, updated_at,
@@ -17,7 +17,7 @@ const LIGHT_SELECT = `
   flash_sale_discount_type, flash_sale_discount_value,
   is_preorder, preorder_end_date, preorder_dispatch_date, preorder_limit,
   product_images(id, url, alt, sort_order, is_primary),
-  product_variants(id, color, size, material, custom_option, custom_value, color_hex, price, compare_price, stock, sku, barcode, image_url, show_image_swatch, active, sort_order),
+  product_variants(id, color, size, material, custom_option, custom_value, color_hex, price, compare_price, stock, sku, image_url, show_image_swatch, active, sort_order),
   categories!category_id(id, name, slug),
   product_categories(category_id, position, categories(id, name, slug)),
   badges(id, name, bg_color, text_color)
