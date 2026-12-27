@@ -34,7 +34,6 @@ export interface ProductVariant {
   compare_price?: number;
   stock: number;
   sku?: string;
-  barcode?: string;
   image_url?: string;          // image linked to this variant
   show_image_swatch?: boolean;
   active: boolean;
@@ -72,6 +71,7 @@ export interface Product {
   compare_price?: number;
   cost?: number;
   sku?: string;
+  barcode?: string;
   category_id?: string;
   category?: Category;
   stock: number;
