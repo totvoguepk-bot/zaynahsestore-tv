@@ -291,7 +291,8 @@ export async function POST(req: NextRequest) {
       revalidateTagSafe('products');
       revalidateTagSafe('categories');
       revalidateTagSafe('homepage');
-      await revalidateStorefrontEdge('products', 'categories', 'homepage');
+      // Fire-and-forget edge purge so large sync batches never hit request timeout.
+      void revalidateStorefrontEdge('products', 'categories', 'homepage').catch(() => {});
     } catch (revalErr) {
       console.error('[sync/catalog] storefront revalidate failed:', revalErr);
     }

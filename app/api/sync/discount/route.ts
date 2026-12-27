@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
   if (results.some((r) => r.ok)) {
     try {
       revalidateTagSafe('coupons');
-      await revalidateStorefrontEdge('coupons');
+      void revalidateStorefrontEdge('coupons').catch(() => {});
     } catch (revalErr) {
       console.error('[sync/discount] storefront revalidate failed:', revalErr);
     }
