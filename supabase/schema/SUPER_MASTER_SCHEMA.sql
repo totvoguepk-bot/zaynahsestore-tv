@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS products (
   compare_price NUMERIC(10,2),          -- original price (for sale display)
   cost NUMERIC(10,2) DEFAULT 0,         -- purchase cost (admin only)
   sku TEXT,
+  barcode TEXT,                          -- single product-level barcode (never variant-wise)
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
   stock INTEGER DEFAULT 0,              -- total stock (sum of variants or direct)
   has_variants BOOLEAN DEFAULT false,   -- true if variants exist
@@ -186,6 +187,7 @@ CREATE TABLE IF NOT EXISTS products (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_products_slug ON products (LOWER(slug));
 CREATE INDEX IF NOT EXISTS idx_products_category ON products (category_id);
+CREATE INDEX IF NOT EXISTS idx_products_barcode ON products (barcode);
 CREATE INDEX IF NOT EXISTS idx_products_active_sort ON products (is_active, deleted_at, sort_order, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_products_sales_count ON products (sales_count DESC);
 CREATE INDEX IF NOT EXISTS idx_products_active_sales ON products (is_active, deleted_at, sales_count DESC, created_at DESC);
