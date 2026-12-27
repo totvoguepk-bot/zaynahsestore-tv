@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getPosSyncConfig } from '@/lib/services/inventory/pos-sync-config';
+import { revalidateProduct, revalidateTagSafe, revalidateStorefrontEdge } from '@/lib/revalidate';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -87,6 +88,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Recompute product-level stock cache as sum of variant stocks for variable products.
+  const touchedSlugs: string[] = [];
   for (const productId of touchedProducts) {
     const { data: variants, error } = await supabaseAdmin
       .from('product_variants')
@@ -94,7 +96,20 @@ export async function POST(req: NextRequest) {
       .eq('product_id', productId);
     if (error || !variants) continue;
     const total = variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
-    await supabaseAdmin.from('products').update({ stock: total }).eq('id', productId);
+    const { data: prod } = await supabaseAdmin.from('products').update({ stock: total }).eq('id', productId).select('slug').maybeSingle();
+    if (prod?.slug) touchedSlugs.push(String(prod.slug));
+  }
+
+  // Storefront cache invalidation so variant availability/stock reflects immediately.
+  try {
+    revalidateTagSafe('products');
+    if (touchedSlugs.length > 0) {
+      await Promise.all(touchedSlugs.map((slug) => revalidateProduct(slug, 'UPDATED')));
+    } else {
+      await revalidateStorefrontEdge('products');
+    }
+  } catch (revalErr) {
+    console.error('[sync/pos-stock] revalidate failed:', revalErr);
   }
 
   return NextResponse.json({ ok: true, applied });
