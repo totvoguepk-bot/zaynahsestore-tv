@@ -47,7 +47,7 @@ export async function syncStoreCustomerToPos(customerId: string, action: 'upsert
     const cfg = await getPosSyncConfig();
     if (!cfg.pos_sync_url || !cfg.pos_sync_secret) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10_000);
+    const timer = setTimeout(() => controller.abort(), 1_500);
     let ok = false; let errText = '';
     try {
       const res = await fetch(cfg.pos_sync_url, {

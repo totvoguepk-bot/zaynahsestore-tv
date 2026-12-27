@@ -106,7 +106,7 @@ async function postOrder(order: Record<string, unknown>, operationId: string, ac
   const cfg = await getPosSyncConfig();
   if (!cfg.pos_sync_url || !cfg.pos_sync_secret) return { ok: false, error: 'POS sync not configured' };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10_000);
+  const timer = setTimeout(() => controller.abort(), 1_500);
   try {
     const res = await fetch(cfg.pos_sync_url, {
       method: 'POST',
