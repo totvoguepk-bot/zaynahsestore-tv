@@ -37,6 +37,8 @@ export const updateProductVariantFields = async (
         console.error('[products] POS stock sync failed (variant):', syncErr);
       }
     }
+    const { syncStoreVariantToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreVariantToPos(variantId, fields.active === false ? 'delete' : 'upsert');
 
     if (varData?.product_id) {
       const { data: prodData } = await supabase

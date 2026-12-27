@@ -1,6 +1,7 @@
 import React, { Suspense } from 'react';
 import SettingsForm from '@/components/admin/SettingsForm';
 import PosSyncConfigCard from '@/components/admin/settings/PosSyncConfigCard';
+import PosSyncHealthCard from '@/components/admin/settings/PosSyncHealthCard';
 import { getAdminSettings } from '@/lib/services/settings';
 import { getPosSyncConfig } from '@/lib/services/inventory/pos-sync-config';
 
@@ -27,6 +28,7 @@ export default async function AdminSettingsPage() {
         }}
         storeSyncUrl={storeSyncUrl}
       />
+      <PosSyncHealthCard />
       <Suspense fallback={<div className="h-40 animate-pulse bg-gray-100 dark:bg-gray-800 rounded-2xl" />}>
         <SettingsForm initialSettings={settings} />
       </Suspense>

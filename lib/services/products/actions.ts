@@ -218,6 +218,8 @@ export async function createProductAction(
     await revalidateProduct(updatedProduct.slug, 'UPDATED', catSlugs);
     // Real-time Meta Catalog sync in background
     syncProductIdToMeta(productId, 'UPDATE').catch(() => {});
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreProductToPos(productId);
     return updatedProduct;
   } catch (error) {
     console.error('[products] createProductAction failed:', error);
@@ -468,6 +470,8 @@ export async function updateProductAction(
     await revalidateProduct(updatedProduct.slug, 'UPDATED', catSlugs);
     // Real-time Meta Catalog sync in background
     syncProductIdToMeta(id, 'UPDATE').catch(() => {});
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreProductToPos(id);
     return updatedProduct;
   } catch (error) {
     console.error('[products] updateProductAction failed:', error);
@@ -536,6 +540,8 @@ export async function updateProductFieldsAction(
     } else {
       syncProductIdToMeta(id, 'UPDATE').catch(() => {});
     }
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreProductToPos(id, fields.is_active === false ? 'delete' : 'upsert');
   } catch (error) {
     console.error('[products] updateProductFieldsAction failed:', error);
     throw error;
@@ -579,6 +585,8 @@ export async function deleteProductAction(id: string): Promise<void> {
     }
     // Real-time Meta Catalog DELETE sync in background
     syncProductIdToMeta(id, 'DELETE').catch(() => {});
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreProductToPos(id, 'delete');
   } catch (error) {
     console.error('[products] deleteProductAction failed:', error);
     throw error;
@@ -608,6 +616,8 @@ export async function bulkDeleteProductsAction(ids: string[]): Promise<void> {
     revalidateTagSafe('products');
     revalidateTagSafe('categories');
     revalidateTagSafe('homepage');
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    for (const id of ids) await syncStoreProductToPos(id, 'delete');
 
     // 3. Single edge CDN purge for the whole batch
     revalidateStorefrontEdge('products', 'homepage', 'categories').catch((err) => {
@@ -653,6 +663,8 @@ export async function bulkUpdateProductFieldsAction(
     revalidateTagSafe('products');
     revalidateTagSafe('categories');
     revalidateTagSafe('homepage');
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    for (const id of ids) await syncStoreProductToPos(id, fields.is_active === false ? 'delete' : 'upsert');
     revalidateStorefrontEdge('products', 'homepage', 'categories').catch(() => {});
 
     // 3. Real-time Meta Catalog sync for bulk updates
@@ -711,6 +723,8 @@ export async function updateProductVariantFieldsAction(
       }
       // Real-time Meta Catalog UPDATE sync for variant changes
       syncProductIdToMeta(varData.product_id, 'UPDATE').catch(() => {});
+      const { syncStoreVariantToPos } = await import('@/lib/services/inventory/catalog-sync');
+      await syncStoreVariantToPos(variantId, updatePayload.active === false ? 'delete' : 'upsert');
     }
     revalidateTagSafe('products');
   } catch (error) {

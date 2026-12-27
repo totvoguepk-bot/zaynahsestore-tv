@@ -58,8 +58,15 @@ export const createCoupon = async (coupon: Omit<Coupon, 'id' | 'created_at' | 'u
       .single();
 
     if (error) throw error;
+    const mappedCoupon = mapCoupon(data);
+    const { sendCatalogEvents } = await import('@/lib/services/inventory/catalog-sync');
+    await sendCatalogEvents([{
+      type: 'discount_upsert', store_coupon_id: mappedCoupon.id, code: mappedCoupon.code,
+      name: mappedCoupon.code, discount_type: mappedCoupon.discount_type, value: mappedCoupon.value,
+      min_cart_amount: mappedCoupon.min_cart_amount || 0, active: mappedCoupon.active,
+    }], `coupon:${mappedCoupon.id}`);
     await revalidateStorefrontEdge('coupons');
-    return mapCoupon(data);
+    return mappedCoupon;
   } catch (error) {
     console.error('[coupons] createCoupon failed:', error);
     throw error;
@@ -84,8 +91,15 @@ export const updateCoupon = async (id: string, coupon: Partial<Coupon>): Promise
       .single();
 
     if (error) throw error;
+    const mappedCoupon = mapCoupon(data);
+    const { sendCatalogEvents } = await import('@/lib/services/inventory/catalog-sync');
+    await sendCatalogEvents([{
+      type: 'discount_upsert', store_coupon_id: mappedCoupon.id, code: mappedCoupon.code,
+      name: mappedCoupon.code, discount_type: mappedCoupon.discount_type, value: mappedCoupon.value,
+      min_cart_amount: mappedCoupon.min_cart_amount || 0, active: mappedCoupon.active,
+    }], `coupon:${mappedCoupon.id}`);
     await revalidateStorefrontEdge('coupons');
-    return mapCoupon(data);
+    return mappedCoupon;
   } catch (error) {
     console.error('[coupons] updateCoupon failed:', error);
     throw error;
@@ -101,6 +115,8 @@ export const deleteCoupon = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) throw error;
+    const { sendCatalogEvents } = await import('@/lib/services/inventory/catalog-sync');
+    await sendCatalogEvents([{ type: 'discount_delete', store_coupon_id: id }], `coupon-delete:${id}`);
     await revalidateStorefrontEdge('coupons');
   } catch (error) {
     console.error('[coupons] deleteCoupon failed:', error);

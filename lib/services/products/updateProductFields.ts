@@ -118,6 +118,8 @@ export const updateProductFields = async (
       }
     }
 
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreProductToPos(id, fields.is_active === false ? 'delete' : 'upsert');
     if (prodData?.slug) {
       const slug = prodData.slug;
       revalidateTagSafe('products');

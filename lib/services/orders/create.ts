@@ -524,6 +524,30 @@ export const createOrder = async (order: {
       void runOrderEmails();
     }
 
+    const { syncStoreOrderToPos } = await import('@/lib/services/inventory/order-sync');
+    await syncStoreOrderToPos(mapped.id, 'upsert');
+    const customerIdForSync = (mapped as { customer_id?: string | null }).customer_id || orderRow.customer_id;
+    if (customerIdForSync) {
+      const { syncStoreCustomerToPos } = await import('@/lib/services/inventory/customer-sync');
+      const sa = order.shippingAddress;
+      const addrText = sa ? [sa.address1, sa.address2, sa.city, sa.postalCode].filter(Boolean).join(', ') : null;
+      const addrList = sa ? [{
+        label: 'shipping', full_name: sa.name || order.customerName || null, phone: sa.phone || order.customerPhone || null,
+        email: sa.email || order.customerEmail || null, address_line1: sa.address1 || null, address_line2: sa.address2 || null,
+        city: sa.city || null, postal_code: sa.postalCode || null, country: sa.country || 'Pakistan',
+        latitude: sa.latitude ?? null, longitude: sa.longitude ?? null, is_default: true,
+      }] : [];
+      await syncStoreCustomerToPos(customerIdForSync, 'upsert', addrText || null, addrList);
+      if ((mapped.payment_status || 'unpaid') !== 'paid' && Number(mapped.total) > 0) {
+        const { syncStoreOrderCreditToPos } = await import('@/lib/services/inventory/credit-sync');
+        await syncStoreOrderCreditToPos(mapped.id, 'charge');
+      }
+    }
+    {
+      const { consumeStoreCouponOnPos } = await import('@/lib/services/inventory/coupon-usage-sync');
+      await consumeStoreCouponOnPos(mapped.id);
+    }
+
     return mapped;
   } catch (error) {
     // Expected stale-cart / sold-out conflict (HTTP 409): never pollute failed_order_attempts.

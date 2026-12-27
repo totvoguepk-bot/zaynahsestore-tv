@@ -132,6 +132,8 @@ export const createProduct = async (
 
     const updatedProduct = await getProductById(productId);
     if (!updatedProduct) throw new Error('Product created but could not be retrieved');
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreProductToPos(productId);
     await revalidateProduct(updatedProduct.slug);
     return updatedProduct;
   } catch (error) {
@@ -258,6 +260,8 @@ export const updateProduct = async (
 
     const updatedProduct = await getProductById(id);
     if (!updatedProduct) throw new Error('Product updated but could not be retrieved');
+    const { syncStoreProductToPos } = await import('@/lib/services/inventory/catalog-sync');
+    await syncStoreProductToPos(id);
     await revalidateTagSafe('products');
     await revalidateAfterResponse(() => revalidateProduct(updatedProduct.slug));
     return updatedProduct;

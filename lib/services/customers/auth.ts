@@ -267,6 +267,12 @@ export async function customerSignup(data: {
     // Auto-link previous orders matching this customer's phone or email
     const customerRecord: CustomerRow = customer ?? (() => { throw new Error('Signup failed: no customer record created'); })();
     await linkPreviousOrders(customerRecord.id, phone, email);
+    try {
+      const { syncStoreCustomerToPos } = await import('@/lib/services/inventory/customer-sync');
+      await syncStoreCustomerToPos(customerRecord.id, 'upsert');
+    } catch (syncErr) {
+      console.error('[customerSignup] POS customer sync failed:', syncErr);
+    }
 
     // Set cookie session
     await setCustomerSessionCookie({
