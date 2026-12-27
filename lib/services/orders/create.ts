@@ -438,7 +438,7 @@ export const createOrder = async (order: {
     }
     // Deduction is idempotent via stock_deducted_at marker (RULE E1).
     const postOrderTasks: Promise<unknown>[] = [];
-    if (!posSyncEnabled && process.env.AUTO_DEDUCT_STOCK !== 'false') {
+    if (process.env.AUTO_DEDUCT_STOCK !== 'false') {
       postOrderTasks.push(
         (async () => {
           try {

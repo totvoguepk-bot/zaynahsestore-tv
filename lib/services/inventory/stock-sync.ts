@@ -31,8 +31,9 @@ export async function deductStockOnOrder(
   operationSuffix?: string
 ): Promise<number> {
   if (!items || items.length === 0) return 0;
+  let posRows = 0;
   if (await isPosSyncEnabled()) {
-    return syncOrderStockToPos({ orderId: order_id, action: 'deduct', items, operationSuffix });
+    posRows = await syncOrderStockToPos({ orderId: order_id, action: 'deduct', items, operationSuffix });
   }
   const items_payload = items.map((i) => ({
     product_id: i.product?.id ?? null,
@@ -47,7 +48,7 @@ export async function deductStockOnOrder(
     console.error('[inventory] deductStockOnOrder RPC failed:', error);
     throw error;
   }
-  return (data as number) ?? 0;
+  return posRows || ((data as number) ?? 0);
 }
 
 
@@ -64,8 +65,9 @@ export async function restoreStockOnCancel(
   items: CartItem[]
 ): Promise<number> {
   if (!items || items.length === 0) return 0;
+  let posRows = 0;
   if (await isPosSyncEnabled()) {
-    return syncOrderStockToPos({ orderId: order_id, action: 'restore', items });
+    posRows = await syncOrderStockToPos({ orderId: order_id, action: 'restore', items });
   }
 
   // Convert CartItem[] → JSONB array that the RPC understands
@@ -85,7 +87,7 @@ export async function restoreStockOnCancel(
     throw error; // surface to caller — D15: caller must handle rollback
   }
 
-  return (data as number) ?? 0;
+  return posRows || ((data as number) ?? 0);
 }
 
 /**
@@ -126,7 +128,8 @@ export async function adjustStockOnOrderEdit(
         operationSuffix: `edit-new:${fingerprint}`,
       });
     }
-    return count;
+    // Continue below to keep the e-store local cache in step with POS.
+    void count;
   }
 
   const mapItems = (items: CartItem[]) =>
