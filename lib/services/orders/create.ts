@@ -425,7 +425,7 @@ export const createOrder = async (order: {
     if (posSyncEnabled) {
       try {
         await syncOrderStockToPos({ orderId: orderRow.id, action: 'deduct', items: order.items });
-      } catch (posErr) {
+      } catch {
         try {
           await Promise.all([
             supabaseAdmin.from('orders').delete().eq('id', orderRow.id),

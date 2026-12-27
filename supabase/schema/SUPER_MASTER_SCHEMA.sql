@@ -3425,3 +3425,23 @@ REVOKE INSERT ON public.failed_order_attempts FROM anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.adjust_item_stock(UUID, UUID, INTEGER) FROM anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.restore_stock_on_cancel(UUID, JSONB) FROM anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.adjust_stock_on_order_edit(UUID, JSONB, JSONB) FROM anon, authenticated;
+
+-- ============================================================
+-- POS <-> e-store sync pairing config (server-only)
+-- ============================================================
+create table if not exists pos_sync_config (
+  id              integer primary key check (id = 1),
+  pos_sync_url    text,
+  pos_sync_secret text,
+  estore_secret   text,
+  enabled         boolean not null default false,
+  updated_at      timestamptz not null default now()
+);
+
+insert into public.pos_sync_config (id, enabled)
+values (1, false)
+on conflict (id) do nothing;
+
+alter table public.pos_sync_config enable row level security;
+revoke all on table public.pos_sync_config from public, anon, authenticated;
+grant all on table public.pos_sync_config to service_role;
