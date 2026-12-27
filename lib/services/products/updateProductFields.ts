@@ -83,6 +83,15 @@ export const updateProductFields = async (
 
     if (error) throw error;
 
+    if (fields.stock !== undefined) {
+      try {
+        const { syncStockSetToPos } = await import('@/lib/services/inventory/pos-sync');
+        await syncStockSetToPos({ productId: id, variantId: null, stock: Number(fields.stock) || 0 });
+      } catch (syncErr) {
+        console.error('[products] POS stock sync failed (product):', syncErr);
+      }
+    }
+
     if (fields.product_categories !== undefined || fields.category_id !== undefined) {
       const categoryIdsToUpdate = fields.product_categories?.map(pc => pc.category_id) || [];
       if (categoryIdsToUpdate.length === 0 && fields.category_id) {

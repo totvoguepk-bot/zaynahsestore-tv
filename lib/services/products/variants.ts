@@ -29,6 +29,15 @@ export const updateProductVariantFields = async (
 
     if (error) throw error;
 
+    if (fields.stock !== undefined && varData?.product_id) {
+      try {
+        const { syncStockSetToPos } = await import('@/lib/services/inventory/pos-sync');
+        await syncStockSetToPos({ productId: varData.product_id, variantId, stock: Number(fields.stock) || 0 });
+      } catch (syncErr) {
+        console.error('[products] POS stock sync failed (variant):', syncErr);
+      }
+    }
+
     if (varData?.product_id) {
       const { data: prodData } = await supabase
         .from('products')

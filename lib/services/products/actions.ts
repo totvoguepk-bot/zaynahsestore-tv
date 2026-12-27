@@ -867,6 +867,20 @@ export async function bulkUpdateInventoryAction(payload: BulkInventoryPayload): 
     }
   }
 
+  // 4b. Push stock edits to POS central inventory (variant-aware; no-op if sync disabled).
+  try {
+    const { syncStockSetToPos } = await import('@/lib/services/inventory/pos-sync');
+    const productStockJobs = (payload.products || [])
+      .filter(p => p.stock !== undefined)
+      .map(p => syncStockSetToPos({ productId: p.id, variantId: null, stock: Number(p.stock) || 0 }));
+    const variantStockJobs = (payload.variants || [])
+      .filter(v => v.stock !== undefined && v.productId)
+      .map(v => syncStockSetToPos({ productId: v.productId as string, variantId: v.id, stock: Number(v.stock) || 0 }));
+    await Promise.all([...productStockJobs, ...variantStockJobs]);
+  } catch (syncErr) {
+    console.error('[products] POS bulk stock sync failed:', syncErr);
+  }
+
   // 5. Invalidate Next.js cache tags
   revalidateTagSafe('products');
   revalidateTagSafe('categories');

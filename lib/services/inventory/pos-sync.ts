@@ -138,3 +138,60 @@ export async function syncOrderStockToPos(params: {
     clearTimeout(timer);
   }
 }
+
+export async function syncStockSetToPos(params: {
+  productId: string;
+  variantId: string | null;
+  stock: number;
+}): Promise<void> {
+  const cfg = await getPosSyncConfig();
+  if (!(await isPosSyncEnabled())) return;
+  if (!Number.isFinite(params.stock) || params.stock < 0) return;
+  const operationId = createHash('sha256')
+    .update(`set:${params.productId}:${params.variantId ?? ''}:${params.stock}:${Date.now()}:${Math.random()}`)
+    .digest('hex');
+  const opUuid = `${operationId.slice(0, 8)}-${operationId.slice(8, 12)}-4${operationId.slice(13, 16)}-a${operationId.slice(17, 20)}-${operationId.slice(20, 32)}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    let url: string;
+    let headers: Record<string, string>;
+    let body: Record<string, unknown>;
+    if (cfg.pos_sync_url && cfg.pos_sync_secret) {
+      url = cfg.pos_sync_url;
+      headers = { 'Content-Type': 'application/json', 'x-sync-secret': cfg.pos_sync_secret };
+      body = {
+        action: 'set',
+        store_product_id: params.productId,
+        store_variant_id: params.variantId,
+        stock: params.stock,
+        operation_id: opUuid,
+      };
+    } else {
+      url = `${process.env.POS_SUPABASE_URL!.replace(/\/$/, '')}/rest/v1/rpc/store_variant_stock_set`;
+      headers = {
+        apikey: process.env.POS_SERVICE_ROLE_KEY!,
+        Authorization: `Bearer ${process.env.POS_SERVICE_ROLE_KEY!}`,
+        'Content-Type': 'application/json',
+      };
+      body = {
+        p_store_product_id: params.productId,
+        p_store_variant_id: params.variantId,
+        p_stock: params.stock,
+        p_operation_id: opUuid,
+      };
+    }
+    const res = await fetch(url, {
+      method: 'POST', headers, body: JSON.stringify(body), cache: 'no-store', signal: controller.signal,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      console.error('[pos-sync] stock set sync failed:', res.status, text.slice(0, 200));
+    }
+  } catch (err) {
+    console.error('[pos-sync] stock set sync threw:', err);
+  } finally {
+    clearTimeout(timer);
+  }
+}
