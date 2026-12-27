@@ -124,7 +124,7 @@ async function handleEvent(e: Ev): Promise<{ ok: boolean; type: string; error?: 
     }
     const payload: Record<string, unknown> = {};
     const name = str(e.name);
-    for (const k of ['size', 'color', 'color_hex', 'material', 'custom_option', 'custom_value', 'sku', 'image_url'] as const) {
+    for (const k of ['size', 'color', 'color_hex', 'material', 'custom_option', 'custom_value', 'sku', 'barcode', 'image_url'] as const) {
       if (e[k] !== undefined) payload[k] = str(e[k]) || null;
     }
     for (const k of ['price', 'compare_price'] as const) { const n = num(e[k]); if (n !== undefined) payload[k] = n; }

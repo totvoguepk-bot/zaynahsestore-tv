@@ -423,6 +423,7 @@ CREATE TABLE IF NOT EXISTS product_variants (
   compare_price NUMERIC(10,2),
   stock INTEGER DEFAULT 0,
   sku TEXT,
+  barcode TEXT,
   image_url TEXT,                  -- variant specific image
   show_image_swatch BOOLEAN DEFAULT false,
   active BOOLEAN DEFAULT true,
