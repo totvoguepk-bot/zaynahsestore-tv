@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getPosSyncConfig } from '@/lib/services/inventory/pos-sync-config';
+import { revalidateStorefrontEdge, revalidateTagSafe } from '@/lib/revalidate';
 import { isR2UploadEnabled, uploadObjectToR2 } from '@/lib/platform/r2';
 
 export const dynamic = 'force-dynamic';
@@ -285,5 +286,15 @@ export async function POST(req: NextRequest) {
   if (!Array.isArray(body.events)) return NextResponse.json({ error: 'events array required' }, { status: 400 });
   const results = [];
   for (const e of body.events) results.push(await handleEvent((e || {}) as Ev));
+  if (results.some((r) => r.ok)) {
+    try {
+      revalidateTagSafe('products');
+      revalidateTagSafe('categories');
+      revalidateTagSafe('homepage');
+      await revalidateStorefrontEdge('products', 'categories', 'homepage');
+    } catch (revalErr) {
+      console.error('[sync/catalog] storefront revalidate failed:', revalErr);
+    }
+  }
   return NextResponse.json({ ok: results.every((r) => r.ok), results });
 }
