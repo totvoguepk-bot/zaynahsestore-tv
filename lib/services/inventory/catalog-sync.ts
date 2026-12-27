@@ -167,7 +167,6 @@ function variantPayload(v: LooseRow, productId: string): Record<string, unknown>
     variant_id: vid,
     name: v.name || 'Default',
     sku: v.sku,
-    barcode: v.barcode,
     retail_price: numOrNull(v.price),
     compare_price: numOrNull(v.compare_price),
     color: v.color,
@@ -200,6 +199,20 @@ export async function syncStoreProductToPos(productId: string, action: 'upsert' 
     const { data: pcs } = await supabaseAdmin.from('product_categories').select('category_id').eq('product_id', productId);
     const { data: imgs } = await supabaseAdmin.from('product_images').select('url, is_primary, sort_order, mime_type, size').eq('product_id', productId).order('sort_order', { ascending: true });
     const payload = productPayload(row);
+    const positiveVariantPrices = ((variants || []) as LooseRow[])
+      .filter((v) => v.active !== false)
+      .map((v) => numOrNull(v.price))
+      .filter((n): n is number => n !== null && n > 0);
+    if ((numOrNull(payload.retail_price) ?? 0) <= 0 && positiveVariantPrices.length > 0) {
+      payload.retail_price = Math.min(...positiveVariantPrices);
+    }
+    const positiveVariantCompare = ((variants || []) as LooseRow[])
+      .filter((v) => v.active !== false)
+      .map((v) => numOrNull(v.compare_price))
+      .filter((n): n is number => n !== null && n > 0);
+    if ((numOrNull(payload.compare_price) ?? 0) <= 0 && positiveVariantCompare.length > 0) {
+      payload.compare_price = Math.min(...positiveVariantCompare);
+    }
     const catIds = ((pcs || []) as Array<{ category_id?: string }>).map((r) => str(r.category_id)).filter((x): x is string => Boolean(x));
     if (catIds.length > 0) payload.category_ids = catIds;
     const events: CatalogEvent[] = [{ type: 'product_upsert', ...payload }];
