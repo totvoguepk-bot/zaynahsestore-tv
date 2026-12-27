@@ -344,7 +344,6 @@ export const ProductFormVariantsSection: React.FC<ProductFormVariantsSectionProp
                     <th className="py-3 px-3 w-[10%]">Stock *</th>
                     <th className="py-3 px-3 w-[13%]">Threshold</th>
                     <th className="py-3 px-3 w-[14%]">SKU</th>
-                    <th className="py-3 px-3 w-[14%]">Barcode</th>
                     <th className="py-3 px-3 w-[10%] text-center">Active</th>
                     <th className="py-3 px-3 w-[5%] text-center">Del</th>
                   </tr>
