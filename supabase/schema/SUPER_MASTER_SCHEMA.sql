@@ -1037,6 +1037,22 @@ ON CONFLICT (id) DO NOTHING;
 -- ============================================================
 -- CUSTOMERS
 -- ============================================================
+CREATE TABLE IF NOT EXISTS pos_sync_outbox (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_type TEXT NOT NULL,
+  operation_id UUID NOT NULL UNIQUE,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  processed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_pos_sync_outbox_status ON pos_sync_outbox(status, created_at);
+ALTER TABLE pos_sync_outbox ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON pos_sync_outbox FROM public, anon, authenticated;
+GRANT ALL ON pos_sync_outbox TO service_role;
+
 CREATE TABLE IF NOT EXISTS customers (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   name TEXT NOT NULL,
@@ -1081,6 +1097,10 @@ CREATE TABLE IF NOT EXISTS orders (
   tracking_url TEXT,
   cancel_reason TEXT,
   refund_amount NUMERIC(10,2),
+  channel TEXT NOT NULL DEFAULT 'online',  -- online | pos (POS-origin mirrored orders)
+  pos_sale_id UUID,
+  pos_invoice_number TEXT,
+  stock_deducted_at TIMESTAMPTZ,
   access_token TEXT,                        -- unguessable public handle for /order/[token] (migration 20260928150000)
   idempotency_key TEXT,
   deleted_at TIMESTAMPTZ DEFAULT NULL,

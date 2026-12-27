@@ -134,6 +134,8 @@ async function handleEvent(e: Ev): Promise<{ ok: boolean; type: string; error?: 
     }
     const active = bool(e.active);
     if (active !== undefined) payload.active = active;
+    const showSwatch = bool(e.show_image_swatch);
+    if (showSwatch !== undefined) payload.show_image_swatch = Boolean(showSwatch && str(e.image_url));
     const { data: existing } = await supabaseAdmin.from('product_variants').select('id, product_id').eq('id', vid).maybeSingle();
     if (existing && existing.product_id !== sid) {
       return { ok: false, type, error: 'variant_conflict: variant belongs to another product' };
