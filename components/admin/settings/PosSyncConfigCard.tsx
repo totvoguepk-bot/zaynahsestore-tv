@@ -41,8 +41,7 @@ export default function PosSyncConfigCard({ initial, storeSyncUrl }: Props) {
     }
   };
 
-  const onSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const persist = async (nextEnabled: boolean) => {
     setBusy(true);
     setMessage(null);
     try {
@@ -50,18 +49,33 @@ export default function PosSyncConfigCard({ initial, storeSyncUrl }: Props) {
         posSyncUrl: posUrl,
         posSyncSecret: posSecret,
         estoreSecret,
-        enabled,
+        enabled: nextEnabled,
       });
       if (!res.ok) {
+        setEnabled(!nextEnabled);
         setMessage({ type: 'error', text: res.error || 'Save failed' });
         return;
       }
-      setMessage({ type: 'ok', text: 'Store sync settings saved.' });
+      setEnabled(Boolean(res.config?.enabled));
+      setMessage({ type: 'ok', text: nextEnabled ? 'POS sync enabled.' : 'POS sync disabled.' });
     } catch (err) {
+      setEnabled(!nextEnabled);
       setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Save failed' });
     } finally {
       setBusy(false);
     }
+  };
+
+  const onSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await persist(enabled);
+  };
+
+  const onToggleEnabled = () => {
+    if (busy) return;
+    const next = !enabled;
+    setEnabled(next);
+    void persist(next);
   };
 
   return (
@@ -76,7 +90,14 @@ export default function PosSyncConfigCard({ initial, storeSyncUrl }: Props) {
             Pair this store with the POS. Off = existing local stock behavior (no sync).
           </p>
         </div>
-        <ToggleSwitch checked={enabled} onChange={() => setEnabled((v) => !v)} disabled={busy} ariaLabel="Enable POS sync" />
+        <ToggleSwitch checked={enabled} onChange={onToggleEnabled} isLoading={busy} disabled={busy} ariaLabel="Enable POS sync" />
+      </div>
+
+      <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/40 p-3 text-[11px] leading-relaxed text-gray-600 dark:text-gray-300 space-y-1">
+        <div className="text-xs font-semibold text-gray-800 dark:text-gray-100">Guide — kya kahan se copy karke kahan paste karna hai</div>
+        <div>1) POS Settings → Cloud Sync → Store Inventory Sync ke section 1 se <b>POS Sync URL</b> aur <b>POS Sync Secret</b> copy karke neeche section 1 mein paste karein.</div>
+        <div>2) Neeche section 2 se <b>Store Sync URL</b> aur <b>Store Sync Secret</b> copy karein → POS Settings → Cloud Sync ke section 2 mein paste karein.</div>
+        <div>3) Dono jagah <b>Enabled</b> ON karke Save karein.</div>
       </div>
 
       {/* Paste from POS Settings */}
