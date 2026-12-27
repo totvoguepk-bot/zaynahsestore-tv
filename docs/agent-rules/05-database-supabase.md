@@ -336,3 +336,9 @@ Whenever implementing or modifying bulk actions across Admin (Products, Inventor
 
 
 
+
+## RULE DB-OPT — Need-based DB usage (shared POS + e-store, mandatory)
+- Database usage MUST be need-based and optimized: **no unnecessary/extra queries, writes, polls, or full-table scans**.
+- Batch/aggregate reads (single query with targeted columns/rows), no N+1 loops; reuse cached/server data; only touch rows/tables required by the task.
+- Outbox/sync events must be debounced/deduped (one pending event per record/action burst, retry/backoff only on failure); never poll the cloud when local cache/data is sufficient.
+- Applies to both POS Supabase and e-store Supabase/Postgres (shared sync system contract).
