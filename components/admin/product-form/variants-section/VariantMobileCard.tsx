@@ -147,6 +147,16 @@ export const VariantMobileCard: React.FC<VariantMobileCardProps> = ({
             className={inputCls}
           />
         </div>
+        <div>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Barcode</label>
+          <input
+            type="text"
+            value={variant.barcode || ''}
+            onChange={(e) => handleUpdateVariant(idx, { barcode: e.target.value })}
+            placeholder="Barcode"
+            className={inputCls}
+          />
+        </div>
       </div>
     </div>
   );

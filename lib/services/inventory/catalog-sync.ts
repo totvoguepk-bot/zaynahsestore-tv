@@ -178,6 +178,7 @@ function variantPayload(v: LooseRow, productId: string): Record<string, unknown>
     custom_value: v.custom_value,
     sort_order: numOrNull(v.sort_order) ?? 0,
     image_url: v.image_url,
+    show_image_swatch: Boolean(v.show_image_swatch),
     inventory_threshold: numOrNull(v.inventory_threshold) ?? 0,
     active: v.active === false ? 0 : 1,
   };

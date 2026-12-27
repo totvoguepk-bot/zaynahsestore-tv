@@ -137,6 +137,17 @@ export const VariantTableRow: React.FC<VariantTableRowProps> = ({
           />
         </div>
       </td>
+      <td className="py-2.5 px-3">
+        <div className="flex items-center min-h-[28px]">
+          <input
+            type="text"
+            value={variant.barcode || ''}
+            onChange={(e) => handleUpdateVariant(idx, { barcode: e.target.value })}
+            placeholder="Barcode"
+            className="w-24 rounded-md border border-gray-200 dark:border-gray-700 dark:bg-[#0f0f1b]/80 px-2 py-1.5 text-xs focus:outline-none focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 transition-all"
+          />
+        </div>
+      </td>
       <td className="py-2.5 px-3 text-center">
         <div className="flex items-center justify-center min-h-[28px]">
           <input
