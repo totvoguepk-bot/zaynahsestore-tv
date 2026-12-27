@@ -48,12 +48,36 @@ async function handleEvent(e: Ev): Promise<{ ok: boolean; type: string; error?: 
     const payload: Record<string, unknown> = {};
     const name = str(e.name);
     const slug = slugify(str(e.store_slug) || str(e.slug) || name);
+    const { data: existing } = await supabaseAdmin.from('products').select('id, slug').eq('id', sid).maybeSingle();
     if (name) payload.name = name;
     if (slug) payload.slug = slug;
     for (const k of ['description', 'short_description', 'sku', 'barcode'] as const) {
       if (e[k] !== undefined) payload[k] = str(e[k]) || null;
     }
-    for (const k of ['price', 'compare_price', 'cost'] as const) { const n = num(e[k]); if (n !== undefined) payload[k] = n; }
+    for (const k of ['price', 'compare_price', 'cost'] as const) {
+      const n = num(e[k]);
+      if (n !== undefined) {
+        if (k === 'price' && n <= 0) {
+          // Never clobber a priced variable product with 0 from a stale parent row.
+          const rawVariants = e.variant_data_json;
+          let variantMin = 0;
+          try {
+            const parsed = typeof rawVariants === 'string' ? JSON.parse(rawVariants) : rawVariants;
+            if (Array.isArray(parsed)) {
+              const prices = parsed
+                .map((v) => num((v as Record<string, unknown>)?.priceOverride ?? (v as Record<string, unknown>)?.price))
+                .filter((x): x is number => x !== undefined && x > 0);
+              if (prices.length > 0) variantMin = Math.min(...prices);
+            }
+          } catch { /* ignore malformed legacy JSON */ }
+          if (variantMin > 0) payload[k] = variantMin;
+          else if (!existing) payload[k] = 0;
+          // existing product: keep current price until a positive min/variant price arrives
+        } else {
+          payload[k] = n;
+        }
+      }
+    }
     const active = bool(e.active ?? e.is_active);
     if (active !== undefined) payload.is_active = active;
     const isService = bool(e.is_service);
@@ -69,7 +93,6 @@ async function handleEvent(e: Ev): Promise<{ ok: boolean; type: string; error?: 
     const threshold = num(e.inventory_threshold ?? e.min_stock_alert);
     if (threshold !== undefined) payload.inventory_threshold = Math.round(threshold);
 
-    const { data: existing } = await supabaseAdmin.from('products').select('id, slug').eq('id', sid).maybeSingle();
     if (existing) {
       // Never overwrite store-only fields (SEO, flash sale, badges, search, etc.)
       const { error } = await supabaseAdmin.from('products').update(payload).eq('id', sid);
@@ -125,7 +148,7 @@ async function handleEvent(e: Ev): Promise<{ ok: boolean; type: string; error?: 
     }
     const payload: Record<string, unknown> = {};
     const name = str(e.name);
-    for (const k of ['size', 'color', 'color_hex', 'material', 'custom_option', 'custom_value', 'sku', 'barcode', 'image_url'] as const) {
+    for (const k of ['size', 'color', 'color_hex', 'material', 'custom_option', 'custom_value', 'sku', 'image_url'] as const) {
       if (e[k] !== undefined) payload[k] = str(e[k]) || null;
     }
     for (const k of ['price', 'compare_price'] as const) { const n = num(e[k]); if (n !== undefined) payload[k] = n; }
