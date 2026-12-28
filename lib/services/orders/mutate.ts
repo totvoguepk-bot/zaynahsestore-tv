@@ -104,16 +104,6 @@ export const updateOrderStatus = async (id: string, status: Order['status']): Pr
       }
     }
 
-    const { syncStoreOrderToPos } = await import('@/lib/services/inventory/order-sync');
-    await syncStoreOrderToPos(id, 'upsert');
-    if ((status === 'cancelled' || status === 'refunded') && oldStatus !== 'cancelled' && oldStatus !== 'refunded') {
-      if (mapped.payment_status !== 'paid') {
-        const { syncStoreOrderCreditToPos } = await import('@/lib/services/inventory/credit-sync');
-        await syncStoreOrderCreditToPos(id, 'reverse');
-      }
-      const { releaseStoreCouponOnPos } = await import('@/lib/services/inventory/coupon-usage-sync');
-      await releaseStoreCouponOnPos(id);
-    }
     return mapped;
   } catch (error) {
     console.error('[orders] updateOrderStatus failed:', error);
@@ -139,13 +129,6 @@ export const setPaymentStatus = async (id: string, paymentStatus: 'unpaid' | 'pa
     }
     const { data, error } = await supabase.from('orders').update({ payment_status: paymentStatus, status_logs: logs }).eq('id', id).select('*').single();
     if (error) throw error;
-    const { syncStoreOrderToPos } = await import('@/lib/services/inventory/order-sync');
-    await syncStoreOrderToPos(id, 'upsert');
-    const prevPay = String(cur?.payment_status || 'unpaid');
-    if ((paymentStatus === 'paid' || paymentStatus === 'refunded') && prevPay !== 'paid' && prevPay !== 'refunded') {
-      const { syncStoreOrderCreditToPos } = await import('@/lib/services/inventory/credit-sync');
-      await syncStoreOrderCreditToPos(id, 'reverse');
-    }
     return mapOrder(data);
   } catch (error) {
     console.error('[orders] setPaymentStatus failed:', error);
@@ -171,8 +154,6 @@ export const setFulfillmentStatus = async (id: string, fulfillmentStatus: 'unful
     }
     const { data, error } = await supabase.from('orders').update({ fulfillment_status: fulfillmentStatus, status_logs: logs }).eq('id', id).select('*').single();
     if (error) throw error;
-    const { syncStoreOrderToPos } = await import('@/lib/services/inventory/order-sync');
-    await syncStoreOrderToPos(id, 'upsert');
     return mapOrder(data);
   } catch (error) {
     console.error('[orders] setFulfillmentStatus failed:', error);
@@ -308,8 +289,6 @@ export const updateOrderDetails = async (
       }
     }
 
-    const { syncStoreOrderToPos } = await import('@/lib/services/inventory/order-sync');
-    await syncStoreOrderToPos(id, 'upsert');
     return mapped;
   } catch (error) {
     console.error('[orders] updateOrderDetails failed:', error);
@@ -350,10 +329,6 @@ export const deleteOrder = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) throw error;
-    const { syncStoreOrderToPos } = await import('@/lib/services/inventory/order-sync');
-    await syncStoreOrderToPos(id, 'delete');
-    const { releaseStoreCouponOnPos } = await import('@/lib/services/inventory/coupon-usage-sync');
-    await releaseStoreCouponOnPos(id);
   } catch (error) {
     console.error('[orders] deleteOrder failed:', error);
     throw error;
@@ -384,8 +359,6 @@ export const restoreOrder = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) throw error;
-    const { syncStoreOrderToPos } = await import('@/lib/services/inventory/order-sync');
-    await syncStoreOrderToPos(id, 'upsert');
   } catch (error) {
     console.error('[orders] restoreOrder failed:', error);
     throw error;
@@ -401,8 +374,6 @@ export const hardDeleteOrder = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) throw error;
-    const { syncStoreOrderToPos } = await import('@/lib/services/inventory/order-sync');
-    await syncStoreOrderToPos(id, 'delete');
   } catch (error) {
     console.error('[orders] hardDeleteOrder failed:', error);
     throw error;
@@ -416,8 +387,6 @@ export const setOrderTags = async (id: string, tags: string[]): Promise<Order> =
     const clean = Array.from(new Set(tags.map((t) => t.trim()).filter(Boolean))).slice(0, 20);
     const { data, error } = await supabase.from('orders').update({ tags: clean }).eq('id', id).select('*').single();
     if (error) throw error;
-    const { syncStoreOrderToPos } = await import('@/lib/services/inventory/order-sync');
-    await syncStoreOrderToPos(id, 'upsert');
     return mapOrder(data);
   } catch (error) {
     console.error('[orders] setOrderTags failed:', error);

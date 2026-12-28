@@ -29,14 +29,6 @@ export const updateProductVariantFields = async (
 
     if (error) throw error;
 
-    if (fields.stock !== undefined && varData?.product_id) {
-      try {
-        const { syncStockSetToPos } = await import('@/lib/services/inventory/pos-sync');
-        await syncStockSetToPos({ productId: varData.product_id, variantId, stock: Number(fields.stock) || 0 });
-      } catch (syncErr) {
-        console.error('[products] POS stock sync failed (variant):', syncErr);
-      }
-    }
     const { syncStoreVariantToPos } = await import('@/lib/services/inventory/catalog-sync');
     await syncStoreVariantToPos(variantId, fields.active === false ? 'delete' : 'upsert');
 

@@ -251,7 +251,7 @@ export const getAllProductsAdmin = async (): Promise<Product[]> => {
   try {
     const { unstable_cache } = await import('next/cache');
     const cachedFn = unstable_cache(fetchAdminProducts, ['admin-products-list-v1'], {
-      tags: ['products'],
+      tags: ['products-admin'],
       revalidate: 60,
     });
     return await cachedFn();

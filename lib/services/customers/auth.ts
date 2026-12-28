@@ -1,13 +1,15 @@
 'use server';
 
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { 
-  hashPassword, 
-  verifyPassword, 
-  setCustomerSessionCookie, 
+import {
+  hashPassword,
+  verifyPassword,
+  needsPasswordRehash,
+  setCustomerSessionCookie,
   clearCustomerSessionCookie,
   getCustomerSession
 } from '@/lib/utils/customer-auth';
+import { checkRateLimit } from '@/lib/security/rateLimit';
 import { normalizePhone } from './types';
 import { normalizePkPhone, isValidPkMobile } from '@/lib/phone';
 
@@ -267,12 +269,6 @@ export async function customerSignup(data: {
     // Auto-link previous orders matching this customer's phone or email
     const customerRecord: CustomerRow = customer ?? (() => { throw new Error('Signup failed: no customer record created'); })();
     await linkPreviousOrders(customerRecord.id, phone, email);
-    try {
-      const { syncStoreCustomerToPos } = await import('@/lib/services/inventory/customer-sync');
-      await syncStoreCustomerToPos(customerRecord.id, 'upsert');
-    } catch (syncErr) {
-      console.error('[customerSignup] POS customer sync failed:', syncErr);
-    }
 
     // Set cookie session
     await setCustomerSessionCookie({
@@ -320,6 +316,14 @@ export async function customerLogin(data: {
       return { success: false, error: 'Credentials are required.' };
     }
 
+    // Per-account brute-force lockout: max 5 attempts per 15 minutes per identifier
+    const loginKey = `cust-login:${credential.toLowerCase()}`;
+    const rl = checkRateLimit(loginKey, { max: 5, windowMs: 15 * 60_000 });
+    if (!rl.allowed) {
+      const mins = Math.max(1, Math.ceil(rl.retryAfter / 60));
+      return { success: false, error: `Too many failed login attempts. Try again in ${mins} minute(s).` };
+    }
+
     // Look up by email OR phone using parameterized .eq() builders (never raw
     // string interpolation into .or() — that allowed PostgREST filter injection).
     // Phone is normalized to canonical national form to match stored values.
@@ -361,6 +365,17 @@ export async function customerLogin(data: {
     const isValid = verifyPassword(password, customer.password_hash || '');
     if (!isValid) {
       return { success: false, error: 'Invalid email, phone number, or password.' };
+    }
+
+    // Transparently upgrade legacy PBKDF2 hashes to memory-hard scrypt on login
+    if (customer.password_hash && needsPasswordRehash(customer.password_hash)) {
+      void supabaseAdmin
+        .from('customers')
+        .update({ password_hash: hashPassword(password) })
+        .eq('id', customer.id)
+        .then(({ error: rehashErr }) => {
+          if (rehashErr) console.error('[customerLogin] password rehash failed:', rehashErr.message);
+        });
     }
 
     // Auto-link old orders in case any new ones appeared or weren't linked

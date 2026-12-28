@@ -89,7 +89,8 @@ export function useProductFormSubmit() {
             parseInt(params.stock) || 0,
             params.sku.trim(),
             parseInt(params.inventoryThreshold) || 0,
-            []
+            [],
+            params.cost.trim() ? parseFloat(params.cost) : undefined
           );
         }
 
@@ -184,7 +185,6 @@ export function useProductFormSubmit() {
           return;
         }
         toast.success('Product updated successfully!');
-        router.refresh();
       } else {
         const result = await createProductSafe(
           productPayload,

@@ -1,9 +1,10 @@
 import 'server-only';
 
 import { createHash } from 'crypto';
+import { after } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { getPosSyncConfig } from './pos-sync-config';
-import { isPosSyncEnabled } from './pos-sync';
+import { getPosSyncConfig, type PosSyncConfig } from './pos-sync-config';
+import { isPosSyncEnabledFromConfig } from './pos-sync';
 
 export type CatalogEvent = Record<string, unknown> & { type: string; operation_id?: string };
 type LooseRow = Record<string, unknown>;
@@ -24,35 +25,44 @@ function uuidFromKey(eventType: string, key: string): string {
 }
 
 async function queueOutbox(events: CatalogEvent[]): Promise<void> {
-  for (const ev of events) {
-    if (!ev.operation_id) continue;
-    const existing = await supabaseAdmin
-      .from('pos_sync_outbox')
-      .select('attempts')
-      .eq('operation_id', ev.operation_id)
-      .maybeSingle();
-    if (existing.data) {
-      await supabaseAdmin
-        .from('pos_sync_outbox')
-        .update({ attempts: Number(existing.data.attempts || 0) + 1, status: 'pending', last_error: 'queued retry' })
-        .eq('operation_id', ev.operation_id);
-    } else {
-      await supabaseAdmin.from('pos_sync_outbox').insert({
-        event_type: ev.type,
-        operation_id: ev.operation_id,
-        payload: ev,
-        status: 'pending',
-        attempts: 1,
-        last_error: 'queued after sync failure',
-      });
-    }
+  const pending = events.filter((ev) => Boolean(ev.operation_id));
+  if (pending.length === 0) return;
+  const ids = pending.map((ev) => ev.operation_id as string);
+  // One lookup + one bulk upsert for the whole batch (was 2 sequential queries per event).
+  const { data: existing, error: readErr } = await supabaseAdmin
+    .from('pos_sync_outbox')
+    .select('operation_id, attempts')
+    .in('operation_id', ids);
+  if (readErr) {
+    console.error('[catalog-sync] outbox read failed:', readErr.message);
+  }
+  const attemptsMap = new Map(
+    ((existing || []) as Array<{ operation_id: string; attempts?: number }>).map((r) => [r.operation_id, Number(r.attempts || 0)])
+  );
+  const rows = pending.map((ev) => ({
+    event_type: ev.type,
+    operation_id: ev.operation_id as string,
+    payload: ev,
+    status: 'pending',
+    attempts: (attemptsMap.get(ev.operation_id as string) || 0) + 1,
+    last_error: attemptsMap.has(ev.operation_id as string) ? 'queued retry' : 'queued after sync failure',
+  }));
+  const { error: upsertErr } = await supabaseAdmin
+    .from('pos_sync_outbox')
+    .upsert(rows, { onConflict: 'operation_id' });
+  if (upsertErr) {
+    console.error('[catalog-sync] outbox upsert failed:', upsertErr.message);
   }
 }
 
-async function postEvents(cfg: Awaited<ReturnType<typeof getPosSyncConfig>>, events: CatalogEvent[]): Promise<{ ok: boolean; error?: string }> {
+async function postEvents(
+  cfg: Awaited<ReturnType<typeof getPosSyncConfig>>,
+  events: CatalogEvent[],
+  timeoutMs = 20_000
+): Promise<{ ok: boolean; error?: string; results?: Array<{ ok?: boolean; type?: string; error?: string }> }> {
   if (!cfg.pos_sync_url || !cfg.pos_sync_secret) return { ok: false, error: 'POS sync not configured' };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1_500);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(cfg.pos_sync_url, {
       method: 'POST',
@@ -62,13 +72,14 @@ async function postEvents(cfg: Awaited<ReturnType<typeof getPosSyncConfig>>, eve
       signal: controller.signal,
     });
     const text = await res.text();
-    if (!res.ok) return { ok: false, error: text.slice(0, 300) };
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}: ${text.slice(0, 300)}` };
     try {
-      const parsed = JSON.parse(text) as { ok?: boolean; results?: Array<{ ok?: boolean; error?: string }> };
+      const parsed = JSON.parse(text) as { ok?: boolean; results?: Array<{ ok?: boolean; type?: string; error?: string }> };
       if (parsed.ok === false) {
         const firstErr = (parsed.results || []).find((r) => !r?.ok)?.error;
-        return { ok: false, error: firstErr || 'POS rejected catalog event' };
+        return { ok: false, error: firstErr || 'POS rejected catalog event', results: parsed.results };
       }
+      return { ok: true, results: parsed.results };
     } catch { /* non-JSON success is still ok */ }
     return { ok: true };
   } catch (err) {
@@ -78,31 +89,55 @@ async function postEvents(cfg: Awaited<ReturnType<typeof getPosSyncConfig>>, eve
   }
 }
 
-/** Send catalog events to POS (best effort; failures go to pos_sync_outbox for retry). */
-export async function sendCatalogEvents(events: CatalogEvent[], seed: string): Promise<void> {
+export async function pushCatalogBatchDirect(
+  events: CatalogEvent[],
+  seed: string
+): Promise<{ ok: boolean; error?: string; results?: Array<{ ok?: boolean; type?: string; error?: string }> }> {
+  if (events.length === 0) return { ok: true, results: [] };
+  const cfg = await getPosSyncConfig({ bypassCache: true });
+  if (!isPosSyncEnabledFromConfig(cfg)) {
+    return { ok: false, error: 'POS sync is disabled or missing URL/Secret.' };
+  }
+  const stamp = `${seed}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  const prepared: CatalogEvent[] = events.map((ev, idx) => ({
+    ...ev,
+    operation_id: ev.operation_id || opUuid(`${stamp}:${idx}:${ev.type}`),
+  }));
+  return postEvents(cfg, prepared, 25_000);
+}
+
+/** Send catalog events to POS in background via after() so admin saves stay instant; failures queue to pos_sync_outbox. */
+export async function sendCatalogEvents(events: CatalogEvent[], seed: string, preloadedCfg?: PosSyncConfig): Promise<void> {
   if (events.length === 0) return;
-  try {
-    if (!(await isPosSyncEnabled())) return;
-    const stamp = `${seed}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
-    const prepared: CatalogEvent[] = events.map((ev, idx) => ({
-      ...ev,
-      operation_id: ev.operation_id || opUuid(`${stamp}:${idx}:${ev.type}`),
-    }));
-    const cfg = await getPosSyncConfig();
-    const result = await postEvents(cfg, prepared);
-    if (!result.ok) {
-      console.error('[catalog-sync] POS push failed, queueing:', result.error);
-      await queueOutbox(prepared);
+  const run = async () => {
+    try {
+      const cfg = preloadedCfg ?? (await getPosSyncConfig());
+      if (!isPosSyncEnabledFromConfig(cfg)) return;
+      const stamp = `${seed}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+      const prepared: CatalogEvent[] = events.map((ev, idx) => ({
+        ...ev,
+        operation_id: ev.operation_id || opUuid(`${stamp}:${idx}:${ev.type}`),
+      }));
+      const result = await postEvents(cfg, prepared);
+      if (!result.ok) {
+        console.error('[catalog-sync] POS push failed, queueing:', result.error);
+        await queueOutbox(prepared);
+      }
+    } catch (err) {
+      console.error('[catalog-sync] unexpected failure:', err);
     }
-  } catch (err) {
-    console.error('[catalog-sync] unexpected failure:', err);
+  };
+  try {
+    after(run);
+  } catch {
+    void run();
   }
 }
 
 /** Retry pending e-store -> POS catalog events. */
 export async function flushPosCatalogOutbox(limit = 50): Promise<{ ok: boolean; processed: number; failed: number }> {
   const cfg = await getPosSyncConfig();
-  if (!(await isPosSyncEnabled())) return { ok: true, processed: 0, failed: 0 };
+  if (!isPosSyncEnabledFromConfig(cfg)) return { ok: true, processed: 0, failed: 0 };
   const { data } = await supabaseAdmin
     .from('pos_sync_outbox')
     .select('id, event_type, operation_id, payload, attempts')
@@ -144,6 +179,7 @@ function productPayload(prod: LooseRow): Record<string, unknown> {
     retail_price: numOrNull(prod.price),
     compare_price: numOrNull(prod.compare_price),
     cost_price: numOrNull(prod.cost),
+    stock: numOrNull(prod.stock) ?? 0,
     description: prod.description,
     short_description: prod.short_description,
     store_slug: prod.slug,
@@ -161,14 +197,21 @@ function productPayload(prod: LooseRow): Record<string, unknown> {
 
 function variantPayload(v: LooseRow, productId: string): Record<string, unknown> {
   const vid = str(v.id);
+  const derivedName = [v.color, v.size, v.material, v.custom_value]
+    .map((x) => (typeof x === 'string' ? x.trim() : ''))
+    .filter(Boolean)
+    .join(' / ');
+  const rawName = typeof v.name === 'string' ? v.name.trim() : '';
   return {
     store_product_id: productId,
     store_variant_id: vid,
     variant_id: vid,
-    name: v.name || 'Default',
+    name: (rawName && rawName.toLowerCase() !== 'default' ? rawName : '') || derivedName || 'Default',
     sku: v.sku,
     retail_price: numOrNull(v.price),
     compare_price: numOrNull(v.compare_price),
+    cost_price: numOrNull(v.cost),
+    stock: numOrNull(v.stock) ?? 0,
     color: v.color,
     color_hex: v.color_hex,
     size: v.size,
@@ -183,59 +226,79 @@ function variantPayload(v: LooseRow, productId: string): Record<string, unknown>
   };
 }
 
-/** Push an e-store product (full shared fields + its variants) to POS. */
-export async function syncStoreProductToPos(productId: string, action: 'upsert' | 'delete' = 'upsert'): Promise<void> {
-  try {
-    if (!(await isPosSyncEnabled())) return;
-    if (action === 'delete') {
-      const event: CatalogEvent = { type: 'product_delete', operation_id: uuidFromKey('product_delete', productId), store_product_id: productId };
-      await sendCatalogEvents([event], `product-delete:${productId}`);
-      return;
-    }
-    const { data: prod } = await supabaseAdmin.from('products').select('*').eq('id', productId).maybeSingle();
-    if (!prod) return;
-    const row = prod as LooseRow;
-    const { data: variants } = await supabaseAdmin.from('product_variants').select('*').eq('product_id', productId);
-    const { data: pcs } = await supabaseAdmin.from('product_categories').select('category_id').eq('product_id', productId);
-    const { data: imgs } = await supabaseAdmin.from('product_images').select('url, is_primary, sort_order, mime_type, size').eq('product_id', productId).order('sort_order', { ascending: true });
-    const payload = productPayload(row);
-    const positiveVariantPrices = ((variants || []) as LooseRow[])
-      .filter((v) => v.active !== false)
-      .map((v) => numOrNull(v.price))
-      .filter((n): n is number => n !== null && n > 0);
-    if ((numOrNull(payload.retail_price) ?? 0) <= 0 && positiveVariantPrices.length > 0) {
-      payload.retail_price = Math.min(...positiveVariantPrices);
-    }
-    const positiveVariantCompare = ((variants || []) as LooseRow[])
-      .filter((v) => v.active !== false)
-      .map((v) => numOrNull(v.compare_price))
-      .filter((n): n is number => n !== null && n > 0);
-    if ((numOrNull(payload.compare_price) ?? 0) <= 0 && positiveVariantCompare.length > 0) {
-      payload.compare_price = Math.min(...positiveVariantCompare);
-    }
-    const catIds = ((pcs || []) as Array<{ category_id?: string }>).map((r) => str(r.category_id)).filter((x): x is string => Boolean(x));
-    if (catIds.length > 0) payload.category_ids = catIds;
-    const events: CatalogEvent[] = [{ type: 'product_upsert', ...payload }];
-    for (const v of ((variants || []) as LooseRow[])) {
-      const vid = str(v.id);
-      if (!vid) continue;
-      events.push(v.active === false
+export function buildProductCatalogEvents(
+  row: LooseRow,
+  variants: LooseRow[],
+  imgs: LooseRow[],
+  catIds: string[] = []
+): CatalogEvent[] {
+  const productId = str(row.id);
+  if (!productId) return [];
+  const payload = productPayload(row);
+  const positiveVariantPrices = variants
+    .filter((v) => v.active !== false)
+    .map((v) => numOrNull(v.price))
+    .filter((n): n is number => n !== null && n > 0);
+  if ((numOrNull(payload.retail_price) ?? 0) <= 0 && positiveVariantPrices.length > 0) {
+    payload.retail_price = Math.min(...positiveVariantPrices);
+  }
+  const positiveVariantCompare = variants
+    .filter((v) => v.active !== false)
+    .map((v) => numOrNull(v.compare_price))
+    .filter((n): n is number => n !== null && n > 0);
+  if ((numOrNull(payload.compare_price) ?? 0) <= 0 && positiveVariantCompare.length > 0) {
+    payload.compare_price = Math.min(...positiveVariantCompare);
+  }
+  if (catIds.length > 0) payload.category_ids = catIds;
+
+  const events: CatalogEvent[] = [{ type: 'product_upsert', ...payload }];
+  for (const v of variants) {
+    const vid = str(v.id);
+    if (!vid) continue;
+    events.push(
+      v.active === false
         ? { type: 'variant_delete', store_product_id: productId, store_variant_id: vid, variant_id: vid }
-        : { type: 'variant_upsert', ...variantPayload(v, productId) });
-    }
-    for (const img of ((imgs || []) as LooseRow[])) {
-      const imageUrl = str(img.url);
-      if (!imageUrl) continue;
+        : { type: 'variant_upsert', ...variantPayload(v, productId) }
+    );
+  }
+  // Sync primary image (first image) to keep batch sync super fast
+  const primaryImg = imgs.find((i) => Boolean(i.is_primary)) || imgs[0];
+  if (primaryImg) {
+    const imageUrl = str(primaryImg.url);
+    if (imageUrl) {
       events.push({
         type: 'image_register',
         store_product_id: productId,
         image_url: imageUrl,
-        is_primary: Boolean(img.is_primary),
-        mime_type: str(img.mime_type) || undefined,
-        file_size: numOrNull(img.size) ?? undefined,
+        is_primary: true,
+        mime_type: str(primaryImg.mime_type) || undefined,
+        file_size: numOrNull(primaryImg.size) ?? undefined,
       });
     }
-    await sendCatalogEvents(events, `product:${productId}`);
+  }
+  return events;
+}
+
+/** Push an e-store product (full shared fields + its variants) to POS. */
+export async function syncStoreProductToPos(productId: string, action: 'upsert' | 'delete' = 'upsert'): Promise<void> {
+  try {
+    const cfg = await getPosSyncConfig();
+    if (!isPosSyncEnabledFromConfig(cfg)) return;
+    if (action === 'delete') {
+      const event: CatalogEvent = { type: 'product_delete', operation_id: uuidFromKey('product_delete', productId), store_product_id: productId };
+      await sendCatalogEvents([event], `product-delete:${productId}`, cfg);
+      return;
+    }
+    const [{ data: prod }, { data: variants }, { data: pcs }, { data: imgs }] = await Promise.all([
+      supabaseAdmin.from('products').select('*').eq('id', productId).maybeSingle(),
+      supabaseAdmin.from('product_variants').select('*').eq('product_id', productId),
+      supabaseAdmin.from('product_categories').select('category_id').eq('product_id', productId),
+      supabaseAdmin.from('product_images').select('url, is_primary, sort_order, mime_type, size').eq('product_id', productId).order('sort_order', { ascending: true }),
+    ]);
+    if (!prod) return;
+    const catIds = ((pcs || []) as Array<{ category_id?: string }>).map((r) => str(r.category_id)).filter((x): x is string => Boolean(x));
+    const events = buildProductCatalogEvents(prod as LooseRow, (variants || []) as LooseRow[], (imgs || []) as LooseRow[], catIds);
+    await sendCatalogEvents(events, `product:${productId}`, cfg);
   } catch (err) {
     console.error('[catalog-sync] syncStoreProductToPos failed:', err);
   }
@@ -243,7 +306,8 @@ export async function syncStoreProductToPos(productId: string, action: 'upsert' 
 
 export async function syncStoreVariantToPos(variantId: string, action: 'upsert' | 'delete' = 'upsert'): Promise<void> {
   try {
-    if (!(await isPosSyncEnabled())) return;
+    const cfg = await getPosSyncConfig();
+    if (!isPosSyncEnabledFromConfig(cfg)) return;
     const { data: v } = await supabaseAdmin.from('product_variants').select('*').eq('id', variantId).maybeSingle();
     if (!v) return;
     const row = v as LooseRow;
@@ -252,58 +316,8 @@ export async function syncStoreVariantToPos(variantId: string, action: 'upsert' 
     const event: CatalogEvent = action === 'delete'
       ? { type: 'variant_delete', store_product_id: productId, store_variant_id: variantId, variant_id: variantId }
       : { type: 'variant_upsert', ...variantPayload(row, productId) };
-    await sendCatalogEvents([event], `variant:${variantId}`);
+    await sendCatalogEvents([event], `variant:${variantId}`, cfg);
   } catch (err) {
     console.error('[catalog-sync] syncStoreVariantToPos failed:', err);
-  }
-}
-
-export async function syncStoreCategoryToPos(categoryId: string, action: 'upsert' | 'delete' = 'upsert'): Promise<void> {
-  try {
-    if (!(await isPosSyncEnabled())) return;
-    if (action === 'delete') {
-      await sendCatalogEvents([{ type: 'category_delete', store_category_id: categoryId }], `category-delete:${categoryId}`);
-      return;
-    }
-    const { data: c } = await supabaseAdmin.from('categories').select('*').eq('id', categoryId).maybeSingle();
-    if (!c) return;
-    const row = c as LooseRow;
-    const event: CatalogEvent = {
-      type: 'category_upsert',
-      store_category_id: categoryId,
-      name: row.name,
-      slug: row.slug,
-      description: row.description,
-      image_url: row.image_url,
-      sort_order: numOrNull(row.sort_order) ?? 0,
-      active: row.active === false || row.deleted_at ? 0 : 1,
-      store_parent_id: str(row.parent_id),
-    };
-    await sendCatalogEvents([event], `category:${categoryId}`);
-  } catch (err) {
-    console.error('[catalog-sync] syncStoreCategoryToPos failed:', err);
-  }
-}
-
-export async function syncStorePresetToPos(presetId: string, action: 'upsert' | 'delete' = 'upsert'): Promise<void> {
-  try {
-    if (!(await isPosSyncEnabled())) return;
-    if (action === 'delete') {
-      await sendCatalogEvents([{ type: 'preset_delete', preset_id: presetId }], `preset-delete:${presetId}`);
-      return;
-    }
-    const { data: p } = await supabaseAdmin.from('variant_presets').select('*').eq('id', presetId).maybeSingle();
-    if (!p) return;
-    const row = p as LooseRow;
-    const event: CatalogEvent = {
-      type: 'preset_upsert',
-      preset_id: presetId,
-      name: row.name,
-      attribute: row.attribute,
-      values: Array.isArray(row.values) ? row.values : [],
-    };
-    await sendCatalogEvents([event], `preset:${presetId}`);
-  } catch (err) {
-    console.error('[catalog-sync] syncStorePresetToPos failed:', err);
   }
 }

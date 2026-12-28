@@ -21,7 +21,6 @@ interface OrderLogProps {
   initialTotalRows?: number;
   initialDateFilter?: string;
   initialTab?: string;
-  posConnected?: boolean;
   settings: StoreSettings;
   initialFailedAttempts?: FailedOrderAttempt[];
 }
@@ -31,12 +30,11 @@ export default function OrderLog({
   initialTotalRows,
   initialDateFilter,
   initialTab,
-  posConnected = false,
   settings,
   initialFailedAttempts = [],
 }: OrderLogProps) {
   const router = useRouter();
-  const o = useOrderLogState({ initialOrders, initialTotalRows, initialDateFilter, initialTab, posConnected, settings });
+  const o = useOrderLogState({ initialOrders, initialTotalRows, initialDateFilter, initialTab, settings });
   const orderTabs: { key: OrderLogTab; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'unfulfilled', label: 'Unfulfilled' },
@@ -44,7 +42,6 @@ export default function OrderLog({
     { key: 'unpaid', label: 'Unpaid' },
     { key: 'open', label: 'Open' },
     { key: 'archived', label: 'Archived' },
-    ...(posConnected ? [{ key: 'pos' as const, label: 'POS' }] : []),
   ];
   const [isFailedModalOpen, setIsFailedModalOpen] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState<FailedOrderAttempt[]>(initialFailedAttempts);

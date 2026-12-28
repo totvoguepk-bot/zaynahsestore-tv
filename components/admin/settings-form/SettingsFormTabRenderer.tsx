@@ -6,7 +6,6 @@ import { SettingsTabRendererCore } from './SettingsTabRendererCore';
 import { SettingsTabRendererAdvanced } from './SettingsTabRendererAdvanced';
 import type { useSettingsFormState } from './hooks/useSettingsFormState';
 import PosSyncConfigCard from '@/components/admin/settings/PosSyncConfigCard';
-import PosSyncHealthCard from '@/components/admin/settings/PosSyncHealthCard';
 
 type SettingsFormState = ReturnType<typeof useSettingsFormState>;
 
@@ -20,12 +19,11 @@ interface SettingsFormTabRendererProps {
 export function SettingsFormTabRenderer({ activeTab, s, posSyncInitial, storeSyncUrl }: SettingsFormTabRendererProps) {
   if (activeTab === 'pos-sync') {
     return (
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+      <div className="max-w-xl">
         <PosSyncConfigCard
           initial={posSyncInitial || { pos_sync_url: null, pos_sync_secret: null, estore_secret: null, enabled: false }}
           storeSyncUrl={storeSyncUrl || ''}
         />
-        <PosSyncHealthCard />
       </div>
     );
   }

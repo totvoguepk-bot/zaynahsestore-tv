@@ -48,8 +48,6 @@ export const ProductFormBasicInfo: React.FC<ProductFormBasicInfoProps> = ({
   setSlug,
   sku,
   setSku,
-  barcode,
-  setBarcode,
   categorySearchQuery,
   setCategorySearchQuery,
   flattenedCategories,
@@ -123,17 +121,6 @@ export const ProductFormBasicInfo: React.FC<ProductFormBasicInfoProps> = ({
             value={sku}
             onChange={(e) => setSku(e.target.value)}
             className="w-full rounded-lg border border-gray-200 bg-gray-50/50 px-3 py-2 text-xs font-semibold focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 focus:bg-white focus:outline-none transition-all dark:border-gray-800 dark:bg-[#111124]"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[10px] sm:text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">Barcode / EAN (Product-level)</label>
-          <input
-            type="text"
-            value={barcode}
-            onChange={(e) => setBarcode(e.target.value.toUpperCase())}
-            placeholder="Single barcode for this product"
-            className="w-full rounded-lg border border-gray-200 bg-gray-50/50 px-3 py-2 text-xs font-semibold font-mono focus:border-[#e94560] focus:ring-1 focus:ring-[#e94560]/20 focus:bg-white focus:outline-none transition-all dark:border-gray-800 dark:bg-[#111124]"
           />
         </div>
 

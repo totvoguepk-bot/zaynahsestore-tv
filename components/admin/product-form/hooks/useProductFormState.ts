@@ -112,6 +112,7 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
     initialProduct,
     price,
     comparePrice,
+    cost,
     sku,
     stock,
     inventoryThreshold,
@@ -267,7 +268,10 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
       variantsHook.handleComparePriceChange(val);
     },
     cost,
-    setCost,
+    setCost: (val: string) => {
+      setCost(val);
+      variantsHook.handleCostChange(val);
+    },
     categoryId,
     setCategoryId,
     selectedCategoryIds,
@@ -393,6 +397,7 @@ export function useProductFormState({ categories, initialProduct, aiEnabled }: U
     handleBulkDelete: variantsHook.handleBulkDelete,
     handleBulkUpdatePrice: variantsHook.handleBulkUpdatePrice,
     handleBulkUpdateComparePrice: variantsHook.handleBulkUpdateComparePrice,
+    handleBulkUpdateCost: variantsHook.handleBulkUpdateCost,
     handleBulkUpdateStock: variantsHook.handleBulkUpdateStock,
     handleBulkUpdateSku: variantsHook.handleBulkUpdateSku,
     handleBulkUpdateThreshold: variantsHook.handleBulkUpdateThreshold,

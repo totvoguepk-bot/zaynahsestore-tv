@@ -40,7 +40,6 @@ interface UseOrderLogStateProps {
   initialTotalRows?: number;
   initialDateFilter?: string;
   initialTab?: string;
-  posConnected?: boolean;
   settings: StoreSettings;
 }
 
@@ -49,7 +48,6 @@ export function useOrderLogState({
   initialTotalRows,
   initialDateFilter = 'today',
   initialTab,
-  posConnected = false,
   settings,
 }: UseOrderLogStateProps) {
   const router = useRouter();
@@ -57,11 +55,9 @@ export function useOrderLogState({
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const initialResolvedTab: OrderLogTab =
-    initialTab === 'pos' && posConnected
-      ? 'pos'
-      : initialTab && (BASE_TABS as readonly string[]).includes(initialTab)
-        ? (initialTab as OrderLogTab)
-        : 'all';
+    initialTab && (BASE_TABS as readonly string[]).includes(initialTab)
+      ? (initialTab as OrderLogTab)
+      : 'all';
 
   // Layout and view states
   const [isFullWidth, setIsFullWidth] = useState(false);
@@ -366,7 +362,7 @@ export function useOrderLogState({
     if (typeof window === 'undefined') return;
 
     const validDates = ['today', 'yesterday', 'tomorrow', 'last7', 'last30', 'custom', 'all'];
-    const validTabs: readonly OrderLogTab[] = posConnected ? [...BASE_TABS, 'pos'] : BASE_TABS;
+    const validTabs: readonly OrderLogTab[] = BASE_TABS;
     type TabKey = OrderLogTab;
 
     const params = new URLSearchParams(window.location.search);

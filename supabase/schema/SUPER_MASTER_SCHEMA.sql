@@ -3468,3 +3468,6 @@ on conflict (id) do nothing;
 alter table public.pos_sync_config enable row level security;
 revoke all on table public.pos_sync_config from public, anon, authenticated;
 grant all on table public.pos_sync_config to service_role;
+
+-- 20261228000000_variant_cost_price.sql: per-variant cost price
+ALTER TABLE public.product_variants ADD COLUMN IF NOT EXISTS cost numeric;

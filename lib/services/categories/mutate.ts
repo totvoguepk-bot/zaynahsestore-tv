@@ -25,8 +25,6 @@ export const createCategory = async (category: Omit<Category, 'id' | 'created_at
 
     if (error) throw error;
     const mapped = mapCategory(data);
-    const { syncStoreCategoryToPos } = await import('@/lib/services/inventory/catalog-sync');
-    await syncStoreCategoryToPos(mapped.id);
     revalidateTagSafe('categories');
     await revalidateAfterResponse(() => revalidateCategory(mapped.slug));
     return mapped;
@@ -57,8 +55,6 @@ export const updateCategory = async (id: string, category: Partial<Category>): P
 
     if (error) throw error;
     const mapped = mapCategory(data);
-    const { syncStoreCategoryToPos } = await import('@/lib/services/inventory/catalog-sync');
-    await syncStoreCategoryToPos(mapped.id);
     revalidateTagSafe('categories');
     await revalidateAfterResponse(() => revalidateCategory(mapped.slug));
     return mapped;
@@ -87,8 +83,6 @@ export const deleteCategory = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) throw error;
-    const { syncStoreCategoryToPos } = await import('@/lib/services/inventory/catalog-sync');
-    await syncStoreCategoryToPos(id, 'delete');
     revalidateTagSafe('categories');
     if (catData?.slug) {
       await revalidateAfterResponse(() => revalidateCategory(catData.slug, 'DELETED'));
@@ -115,8 +109,6 @@ export const restoreCategory = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) throw error;
-    const { syncStoreCategoryToPos } = await import('@/lib/services/inventory/catalog-sync');
-    await syncStoreCategoryToPos(id);
     revalidateTagSafe('categories');
     if (catData?.slug) {
       await revalidateAfterResponse(() => revalidateCategory(catData.slug));
@@ -136,8 +128,6 @@ export const hardDeleteCategory = async (id: string): Promise<void> => {
       .eq('id', id);
 
     if (error) throw error;
-    const { syncStoreCategoryToPos } = await import('@/lib/services/inventory/catalog-sync');
-    await syncStoreCategoryToPos(id, 'delete');
     revalidateTagSafe('categories');
   } catch (error) {
     console.error('[categories] hardDeleteCategory failed:', error);

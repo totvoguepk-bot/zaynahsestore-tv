@@ -53,8 +53,6 @@ export const createVariantPreset = async (preset: {
     .select()
     .single();
   if (error) throw error;
-  const { syncStorePresetToPos } = await import('@/lib/services/inventory/catalog-sync');
-  await syncStorePresetToPos(data.id);
   return mapPreset(data);
 };
 
@@ -65,8 +63,6 @@ export const deleteVariantPreset = async (id: string): Promise<void> => {
     .update({ deleted_at: new Date().toISOString() })
     .eq('id', id);
   if (error) throw error;
-  const { syncStorePresetToPos } = await import('@/lib/services/inventory/catalog-sync');
-  await syncStorePresetToPos(id, 'delete');
 };
 
 export const updateVariantPreset = async (
@@ -85,8 +81,6 @@ export const updateVariantPreset = async (
     .select()
     .single();
   if (error) throw error;
-  const { syncStorePresetToPos } = await import('@/lib/services/inventory/catalog-sync');
-  await syncStorePresetToPos(data.id);
   return mapPreset(data);
 };
 
@@ -113,8 +107,6 @@ export const restoreVariantPreset = async (id: string): Promise<void> => {
     .update({ deleted_at: null })
     .eq('id', id);
   if (error) throw error;
-  const { syncStorePresetToPos } = await import('@/lib/services/inventory/catalog-sync');
-  await syncStorePresetToPos(id);
 };
 
 export const hardDeleteVariantPreset = async (id: string): Promise<void> => {
@@ -124,6 +116,4 @@ export const hardDeleteVariantPreset = async (id: string): Promise<void> => {
     .delete()
     .eq('id', id);
   if (error) throw error;
-  const { syncStorePresetToPos } = await import('@/lib/services/inventory/catalog-sync');
-  await syncStorePresetToPos(id, 'delete');
 };

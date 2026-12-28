@@ -1,8 +1,8 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { getAdminUser } from '@/lib/auth/requireAdmin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { invalidatePosSyncConfigCache } from './pos-sync-config';
 
 interface SavePosSyncResult {
   ok: boolean;
@@ -73,6 +73,6 @@ export async function savePosSyncConfig(input: {
   if (error || !data) {
     return { ok: false, error: error?.message || 'Failed to save sync config' };
   }
-  revalidatePath('/admin/settings');
+  invalidatePosSyncConfigCache();
   return { ok: true, config: data };
 }

@@ -8,8 +8,6 @@ export const revalidate = 0;
 export default async function AdminSettingsPage() {
   const settings = await getAdminSettings();
   const posSync = await getPosSyncConfig();
-  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '');
-  const storeSyncUrl = siteBase ? `${siteBase}/api/sync/pos-stock` : '';
   const posSyncInitial = {
     pos_sync_url: posSync.pos_sync_url,
     pos_sync_secret: posSync.pos_sync_secret,
@@ -23,7 +21,7 @@ export default async function AdminSettingsPage() {
         <p className="text-xs text-gray-500 dark:text-gray-400 font-semibold">Store settings, branding and layout</p>
       </div>
       <Suspense fallback={<div className="h-40 animate-pulse bg-gray-100 dark:bg-gray-800 rounded-2xl" />}>
-        <SettingsForm initialSettings={settings} posSyncInitial={posSyncInitial} storeSyncUrl={storeSyncUrl} />
+        <SettingsForm initialSettings={settings} posSyncInitial={posSyncInitial} />
       </Suspense>
     </div>
   );
