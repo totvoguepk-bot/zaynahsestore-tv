@@ -168,6 +168,48 @@ export const ProductCardSwatches: React.FC<ProductCardSwatchesProps> = ({
             const isOutOfStock = group.variants
               .filter(o => (group.type === 'size' ? o.size : group.type === 'material' ? o.material : o.custom_value) === val)
               .every(o => o.stock !== undefined && o.stock <= 0);
+            const isCustomImageSwatch = group.type === 'custom' && isSwatchesEnabled && Boolean(v.show_image_swatch && variantImg);
+
+            if (isCustomImageSwatch && variantImg) {
+              const imgSizeClass = getSwatchClasses('color', responsiveSwatchSizes, '');
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  title={val || ''}
+                  aria-label={`${group.name}: ${val || ''}`}
+                  onMouseEnter={() => onHoverImage(getPresetImageUrl(variantImg, 'card'))}
+                  onMouseLeave={() => onHoverImage(null)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSelectAttribute(attrKey, val || '', variantImg);
+                  }}
+                  className={`
+                    relative items-center justify-center cursor-pointer flex-shrink-0 overflow-hidden transition-all duration-150 border swatch-btn
+                    ${visClass} ${imgSizeClass} ${shapeClass}
+                    shadow-sm ${isActive ? 'scale-110' : 'hover:scale-110'}
+                    ${isOutOfStock ? 'opacity-40' : ''}
+                  `}
+                  style={{
+                    borderColor: isActive ? 'var(--color-accent, var(--color-primary, #ef4444))' : 'var(--swatch-border-unselected, color-mix(in srgb, currentColor 28%, rgba(0, 0, 0, 0.22)))',
+                    boxShadow: isActive ? '0 0 0 1.5px var(--color-accent, var(--color-primary, #ef4444))' : 'none',
+                  }}
+                >
+                  <img
+                    src={getPresetImageUrl(variantImg, 'card')}
+                    alt={val || ''}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                  {isOutOfStock && (
+                    <span className="absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden">
+                      <span className="w-[150%] h-[1.5px] bg-red-500/90 -rotate-45 shadow-xs" />
+                    </span>
+                  )}
+                </button>
+              );
+            }
 
             return (
               <button
